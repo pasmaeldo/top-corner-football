@@ -107,6 +107,14 @@ window.__topcorner = {
     m.ball.lastTouch = 0;
     return true;
   },
+  skipToHalfTime() {
+    const m = game.match;
+    if (!m) return false;
+    m.half = 1;
+    m.clock = m.halfSeconds - 0.1;
+    m.phase = 'play';
+    return true;
+  },
   skipToFullTime() {
     const m = game.match;
     if (!m) return false;
@@ -126,6 +134,15 @@ window.__topcorner = {
       players: m ? m.players.length : 0,
       ball: m ? { x: Math.round(m.ball.x), y: Math.round(m.ball.y), owner: m.ball.owner ? m.ball.owner.num : null } : null,
       errors: window.__topcornerErrors || [],
+      celebrateT: m ? m.celebrateT : 0,
+      confetti: m ? m.confetti.length : 0,
+      replayFrames: m ? (m.replay ? m.replay.frames.length : m.replayFrames.length) : 0,
+      replayIndex: m && m.replay ? m.replay.index : -1,
+      subs: m ? m.subs.map((s) => ({ team: s.team, outNum: s.out.num, inNum: s.in.num })) : [],
+      freshSubStamina: m ? Math.max(0, ...m.players.filter((p) => [12, 13, 14].includes(p.num)).map((p) => p.stamina)) : 0,
+      motm: m && m.motm ? m.motm.name : null,
+      motmCeremony: m ? !!m.motmCeremony : false,
+      banner: m && m.banner ? m.banner.text : null,
     };
   },
 };
