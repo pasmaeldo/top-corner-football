@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TOP CORNER — World Football</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  html, body { margin: 0; padding: 0; background: #0b0f14; height: 100%; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #wrap { position: relative; width: 1280px; height: 720px; }
+  canvas { display: block; width: 1280px; height: 720px; background: #14532a;
+    box-shadow: 0 0 60px rgba(0,0,0,.8); border-radius: 6px; }
+  #hint { position: absolute; left: 0; right: 0; bottom: -26px; text-align: center;
+    color: #7d8aa0; font: 12px/1.4 system-ui, sans-serif; letter-spacing: .04em; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="1280" height="720"></canvas>
+  <div id="hint">TOP CORNER — World Football &nbsp;·&nbsp; Arrows / WASD move &nbsp;·&nbsp; X pass &nbsp;·&nbsp; C shoot (hold for power) &nbsp;·&nbsp; Shift sprint &nbsp;·&nbsp; Click a teammate to pass &nbsp;·&nbsp; P pause &nbsp;·&nbsp; M mute</div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
