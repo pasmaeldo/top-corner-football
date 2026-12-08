@@ -147,15 +147,15 @@ export function drawShotQuality(ctx, match) {
   const alpha = age > 2.4 ? 1 - (age - 2.4) / 0.8 : 1;
   ctx.save();
   ctx.globalAlpha = alpha;
-  const x = 985, y = 66;
-  panel(ctx, x, y, 150, 52, 0.88);
+  const x = 985, y = 76; // v4: 11 px clear of the ad-board row (ends y 63) — the v3 box at y 66 touched it
+  panel(ctx, x, y, 146, 50, 0.88);
   ctx.fillStyle = q.value >= 70 ? '#7ee787' : q.value >= 45 ? '#f5c518' : '#ef9a9a';
   ctx.font = 'bold 22px system-ui, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('SHOT ' + q.value, x + 75, y + 17);
+  ctx.fillText('SHOT ' + q.value, x + 73, y + 16);
   ctx.fillStyle = '#f4ecdf';
   ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.fillText(q.label, x + 75, y + 38);
+  ctx.fillText(q.label, x + 73, y + 37);
   ctx.restore();
 }
 

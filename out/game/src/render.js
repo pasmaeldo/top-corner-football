@@ -319,14 +319,19 @@ export function drawGoalBanner(ctx, text, sub, pulse = 1) {
   ctx.restore();
 }
 
-// Confetti pieces (celebrations, MOTM ceremony): small coloured rects.
+// Confetti pieces (celebrations, MOTM ceremony): rects, circles and
+// streamers in team colours + gold, spinning as they fall.
 export function drawConfetti(ctx, pieces) {
   for (const c of pieces) {
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.rotate(c.rot);
     ctx.fillStyle = c.color;
-    ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+    if (c.shape === 1) {
+      ctx.beginPath(); ctx.arc(0, 0, c.w / 2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+    }
     ctx.restore();
   }
 }

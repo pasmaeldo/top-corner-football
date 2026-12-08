@@ -81,6 +81,9 @@ export class Game {
       m.pushCommentary('Lima wins it back in midfield.');
       m.pushCommentary('Costa drives at the defence — can he find the pass?');
       m.shotQuality = { value: 78, label: 'GREAT CHANCE', at: performance.now() };
+      // v4: the staged attack frame sits in the final third, so the
+      // broadcast action zoom is honestly active in the shot.
+      m.camZoom = 1.02;
       // Put the ball at the feet of the home striker, edge of the box.
       const striker = m.players.find((p) => p.team === 0 && p.num === 9);
       striker.x = PITCH.x + PITCH.w - 250; striker.y = PITCH.y + PITCH.h / 2 - 44;
@@ -295,15 +298,30 @@ export class Game {
   }
 
   drawSelect(ctx) {
-    ctx.fillStyle = '#0b0f14';
+    // v4: the select screen is a stadium, not a flat panel — night stands
+    // at the edges, a gold floodlight glow behind the header, cards with a
+    // kit-colour top strip and a bigger flag. Card geometry is unchanged
+    // (the playtest clicks card centres), only the interior is richer.
+    const bg = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+    bg.addColorStop(0, '#0d1320');
+    bg.addColorStop(1, '#0b0f14');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    drawStands(ctx, 0.35);
+    const glow = ctx.createRadialGradient(300, 60, 10, 300, 60, 340);
+    glow.addColorStop(0, 'rgba(245,197,24,0.16)');
+    glow.addColorStop(1, 'rgba(245,197,24,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 640, 200);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f4ecdf';
-    ctx.font = 'bold 34px system-ui, sans-serif';
-    ctx.fillText(this.pickStage === 0 ? 'CHOOSE YOUR TEAM' : 'CHOOSE YOUR OPPONENT', 80, 56);
+    ctx.font = 'bold 38px system-ui, sans-serif';
+    ctx.fillText(this.pickStage === 0 ? 'CHOOSE YOUR TEAM' : 'CHOOSE YOUR OPPONENT', 80, 54);
+    ctx.fillStyle = '#f5c518';
+    ctx.fillRect(80, 78, 64, 3);
     ctx.fillStyle = '#9fb0c3';
     ctx.font = '16px system-ui, sans-serif';
-    ctx.fillText(this.pickStage === 0 ? 'Twelve nations. One trophy. Pick your side.' : `You are ${teamByCode(this.homeCode).name}. Now pick who you face.`, 80, 88);
+    ctx.fillText(this.pickStage === 0 ? 'Twelve nations. One trophy. Pick your side.' : `You are ${teamByCode(this.homeCode).name}. Now pick who you face.`, 80, 96);
     // Your pick + opponent slots, top right.
     drawFlag(ctx, this.homeCode, 1010, 30, 52, 36);
     ctx.fillStyle = '#f5c518';
@@ -317,12 +335,24 @@ export class Game {
       const col = i % 4, row = Math.floor(i / 4);
       const x = 80 + col * 290, y = 128 + row * 168;
       const isHome = t.code === this.homeCode, isAway = t.code === this.awayCode;
-      ctx.fillStyle = '#161e29';
+      const cardGrad = ctx.createLinearGradient(x, y, x, y + 150);
+      cardGrad.addColorStop(0, '#1a2230');
+      cardGrad.addColorStop(1, '#121924');
+      ctx.fillStyle = cardGrad;
       ctx.beginPath(); ctx.roundRect(x, y, 270, 150, 8); ctx.fill();
+      // Kit-colour strip across the top of the card.
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(x, y, 270, 150, 8); ctx.clip();
+      ctx.fillStyle = t.kit;
+      ctx.fillRect(x, y, 270, 3);
+      ctx.restore();
       if (i === this.selectCursor) { ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 3; ctx.stroke(); }
       else if (isHome) { ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 2; ctx.stroke(); }
       else if (isAway) { ctx.strokeStyle = '#e8ecf2'; ctx.lineWidth = 2; ctx.stroke(); }
-      drawFlag(ctx, t.code, x + 16, y + 16, 96, 64);
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 3;
+      drawFlag(ctx, t.code, x + 16, y + 14, 104, 68);
+      ctx.restore();
       ctx.fillStyle = '#f4ecdf';
       ctx.font = 'bold 20px system-ui, sans-serif';
       ctx.textAlign = 'left';
@@ -354,26 +384,60 @@ export class Game {
   }
 
   drawTactics(ctx) {
-    ctx.fillStyle = '#0b0f14';
+    // v4: same stadium backdrop as select, and the board is a real mini
+    // pitch — mow stripes, floodlight glow, goal boxes, and the opposition
+    // (faded) so the shape reads as a match. All hit geometry is unchanged.
+    const bg = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+    bg.addColorStop(0, '#0d1320');
+    bg.addColorStop(1, '#0b0f14');
+    ctx.fillStyle = bg;
     ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    drawStands(ctx, 0.35);
+    const glow = ctx.createRadialGradient(300, 60, 10, 300, 60, 340);
+    glow.addColorStop(0, 'rgba(245,197,24,0.16)');
+    glow.addColorStop(1, 'rgba(245,197,24,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 640, 200);
     const home = teamByCode(this.homeCode), away = teamByCode(this.awayCode);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f4ecdf';
-    ctx.font = 'bold 30px system-ui, sans-serif';
+    ctx.font = 'bold 32px system-ui, sans-serif';
     ctx.fillText('MATCHDAY TACTICS', 80, 52);
-    drawFlag(ctx, home.code, 80, 76, 52, 36);
+    drawFlag(ctx, home.code, 80, 74, 60, 40);
     ctx.font = 'bold 18px system-ui, sans-serif';
-    ctx.fillText(`${home.name}  vs  ${away.name}`, 144, 94);
-    drawFlag(ctx, away.code, 144 + ctx.measureText(`${home.name}  vs  ${away.name}`).width + 12, 76, 52, 36);
+    ctx.fillText(`${home.name}  vs  ${away.name}`, 152, 94);
+    drawFlag(ctx, away.code, 152 + ctx.measureText(`${home.name}  vs  ${away.name}`).width + 12, 74, 60, 40);
     // Mini pitch with the formation dots.
     const mx = 80, my = 140, mw = 460, mh = 470;
-    ctx.fillStyle = '#1c7a38';
-    ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 8); ctx.fill();
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 8); ctx.clip();
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#1c7a38' : '#196e32';
+      ctx.fillRect(mx + (i * mw) / 8, my, mw / 8 + 1, mh);
+    }
+    const mglow = ctx.createRadialGradient(mx + mw / 2, my + mh / 2, 60, mx + mw / 2, my + mh / 2, 340);
+    mglow.addColorStop(0, 'rgba(255,255,230,0.10)');
+    mglow.addColorStop(1, 'rgba(255,255,230,0)');
+    ctx.fillStyle = mglow;
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.restore();
     ctx.strokeStyle = 'rgba(244,236,223,0.8)';
     ctx.lineWidth = 1.5;
     ctx.strokeRect(mx + 8, my + 8, mw - 16, mh - 16);
     ctx.beginPath(); ctx.moveTo(mx + mw / 2, my + 8); ctx.lineTo(mx + mw / 2, my + mh - 8); ctx.stroke();
     ctx.beginPath(); ctx.arc(mx + mw / 2, my + mh / 2, 52, 0, Math.PI * 2); ctx.stroke();
+    // Goal boxes at both ends.
+    ctx.strokeRect(mx + 8, my + mh / 2 - 84, 46, 168);
+    ctx.strokeRect(mx + mw - 54, my + mh / 2 - 84, 46, 168);
+    // Opposition, faded — 4-4-2, the shape the away AI holds.
+    const awaySpots = formationSpots('4-4-2', 'Balanced', false, { x: mx + 8, y: my + 8, w: mw - 16, h: mh - 16 });
+    ctx.globalAlpha = 0.55;
+    awaySpots.forEach((s) => {
+      ctx.fillStyle = away.kit;
+      ctx.beginPath(); ctx.arc(s.x, s.y, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = away.trim; ctx.lineWidth = 1.5; ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
     const spots = formationSpots(this.formation, this.mentality, true, { x: mx + 8, y: my + 8, w: mw - 16, h: mh - 16 });
     spots.forEach((s, i) => {
       ctx.fillStyle = home.kit;
@@ -387,7 +451,7 @@ export class Game {
     ctx.fillStyle = '#9fb0c3';
     ctx.font = '13px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('Your shape — it sets where every player starts and holds.', 310, my + mh + 24);
+    ctx.fillText('Your shape — the faded dots are the opposition holding 4-4-2.', 310, my + mh + 24);
     // Option rows, right side.
     const rows = [
       { label: 'FORMATION', value: this.formation, blurb: FORMATIONS[this.formation].blurb },
@@ -402,6 +466,7 @@ export class Game {
       ctx.fillStyle = active ? '#1d2836' : '#141b26';
       ctx.beginPath(); ctx.roundRect(600, y, 600, 64, 8); ctx.fill();
       if (active) { ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 2; ctx.stroke(); }
+      if (active) { ctx.fillStyle = '#f5c518'; ctx.fillRect(602, y + 6, 4, 52); }
       ctx.fillStyle = '#9fb0c3';
       ctx.font = 'bold 12px system-ui, sans-serif';
       ctx.textAlign = 'left';
@@ -415,8 +480,11 @@ export class Game {
       ctx.fillText(r.blurb, 1180, y + 42);
     });
     // Kick-off button.
+    ctx.save();
+    ctx.shadowColor = 'rgba(245,197,24,0.55)'; ctx.shadowBlur = 18;
     ctx.fillStyle = '#f5c518';
     ctx.beginPath(); ctx.roundRect(940, 630, 260, 56, 8); ctx.fill();
+    ctx.restore();
     ctx.fillStyle = '#14181f';
     ctx.font = 'bold 24px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -431,11 +499,15 @@ export class Game {
     const m = this.match;
     drawStands(ctx, m.excitement);
     drawPitch(ctx);
-    // Goal zoom punch: a slight push-in during the celebration, players and
-    // ball only — the pitch (and its ad boards) stays fixed, so the zoom
-    // can never push the boards up into the HUD strip (the v2 defect class).
+    // Goal zoom punch + broadcast action zoom: a slight push-in during the
+    // celebration, and a gentle 1.02 in the final thirds — players and ball
+    // only. The pitch (and its ad boards) stays fixed, so the zoom can never
+    // push the boards up into the HUD strip (the v2 defect class). The two
+    // never compound: the larger one wins, so the total push-in stays small
+    // and no player can drift into the HUD.
     const celebrating = m.phase === 'celebrate';
-    const zoom = celebrating ? 1 + 0.045 * Math.sin(Math.min(1, m.celebrateT / 2.6) * Math.PI) : 1;
+    const punch = celebrating ? 1 + 0.045 * Math.sin(Math.min(1, m.celebrateT / 2.6) * Math.PI) : 1;
+    const zoom = Math.max(m.camZoom || 1, punch);
     ctx.save();
     if (zoom !== 1) {
       ctx.translate(640, 380); ctx.scale(zoom, zoom); ctx.translate(-640, -380);

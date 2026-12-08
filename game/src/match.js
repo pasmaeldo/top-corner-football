@@ -49,6 +49,10 @@ export class Match {
     this.replay = null; // {frames, index, scorer, team, minute}
     this.celebrateT = 0;
     this.goalInfo = null;
+    // Broadcast camera (v4): a gentle push-in toward the action when the
+    // ball is in either final third. 1.0 at kick-off, eases to 1.02 — the
+    // transform applies to players/ball/confetti only, never the pitch.
+    this.camZoom = 1;
     this.freeze = 0; // restart freeze: nobody moves while > 0
     this.tacticsName = this.formation;
     this.resetKickoff(0);
@@ -89,17 +93,24 @@ export class Match {
       : [this.teams[team].kit, '#f5c518', '#f4ecdf', this.teams[team].trim];
     const rng = opts.seeded ? mulberry32(11) : Math.random;
     for (let i = 0; i < 90; i++) {
+      // v4: three shapes so the celebration reads as confetti, not flat
+      // squares — 0 = rect, 1 = circle, 2 = streamer (long, thin). The
+      // seeded path uses the same rng stream, so staged frames stay
+      // deterministic.
+      const shape = Math.floor(rng() * 3);
+      const long = shape === 2;
       this.confetti.push({
         x: PITCH.x + rng() * PITCH.w,
         y: opts.seeded ? 70 + rng() * 420 : -20 - rng() * 120,
         vx: (rng() - 0.5) * 40,
         vy: 60 + rng() * 90,
-        w: 4 + rng() * 4,
-        h: 3 + rng() * 3,
+        w: long ? 8 + rng() * 6 : 4 + rng() * 4,
+        h: long ? 2 + rng() * 1.5 : 3 + rng() * 3,
         color: colors[Math.floor(rng() * colors.length)],
         rot: rng() * Math.PI,
         spin: (rng() - 0.5) * 6,
         phase: rng() * Math.PI * 2,
+        shape,
       });
     }
   }
@@ -416,6 +427,14 @@ export class Match {
 
     if (this.freeze > 0) this.freeze -= dt;
     const frozen = this.freeze > 0;
+
+    // Broadcast camera (v4): ease toward a 1.02 push-in while the ball is
+    // in either final third, back to 1.0 at midfield. Only the play phase
+    // eases it — celebrate/replay hold whatever it was, and the goal punch
+    // (drawn as max(camZoom, punch)) takes over during the celebration.
+    const inFinalThird = this.ball.x < PITCH.x + PITCH.w * 0.28 || this.ball.x > PITCH.x + PITCH.w * 0.72;
+    const zoomTarget = inFinalThird ? 1.02 : 1;
+    this.camZoom += (zoomTarget - this.camZoom) * Math.min(1, dt * 1.5);
 
     // Record this frame for a possible goal replay (play phase only).
     this.recordReplayFrame();

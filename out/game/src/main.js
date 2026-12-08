@@ -135,6 +135,7 @@ window.__topcorner = {
       ball: m ? { x: Math.round(m.ball.x), y: Math.round(m.ball.y), owner: m.ball.owner ? m.ball.owner.num : null } : null,
       errors: window.__topcornerErrors || [],
       celebrateT: m ? m.celebrateT : 0,
+      camZoom: m ? m.camZoom : 1,
       confetti: m ? m.confetti.length : 0,
       replayFrames: m ? (m.replay ? m.replay.frames.length : m.replayFrames.length) : 0,
       replayIndex: m && m.replay ? m.replay.index : -1,
