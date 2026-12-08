@@ -5,7 +5,7 @@ import { CANVAS_W, CANVAS_H, PITCH, clamp, mulberry32, matchMinute } from './cor
 import { TEAMS, teamByCode, drawFlag, makeSquad } from './teams.js';
 import { FORMATIONS, MENTALITIES, PRESSING, DIFFICULTIES, formationSpots } from './tactics.js';
 import { Match } from './match.js';
-import { drawStands, drawPitch, drawPlayer, drawBall, drawGoalBanner } from './render.js';
+import { drawStands, drawPitch, drawPlayer, drawBall, drawGoalBanner, drawConfetti, drawReplayChip, drawTrophy } from './render.js';
 import { drawScorebug, drawPossession, drawMomentum, drawShots, drawRadar, drawTicker, drawShotQuality, drawPowerBar } from './hud.js';
 import { Sfx } from './audio.js';
 import { stickBallToOwner } from './physics.js';
@@ -78,7 +78,7 @@ export class Game {
       m.stats[0].passes = 41; m.stats[1].passes = 33;
       m.possession = [58 * 0.465, 42 * 0.465];
       m.momentum = 34;
-      m.pushCommentary('Silva wins it back in midfield.');
+      m.pushCommentary('Lima wins it back in midfield.');
       m.pushCommentary('Costa drives at the defence — can he find the pass?');
       m.shotQuality = { value: 78, label: 'GREAT CHANCE', at: performance.now() };
       // Put the ball at the feet of the home striker, edge of the box.
@@ -103,14 +103,23 @@ export class Game {
         p.stamina = 55 + rng() * 45;
       }
       if (name === 'goal') {
+        // v3: the goal frame is the celebration, not a static banner — the
+        // scorer's team bounces, gold confetti hangs mid-burst, the banner
+        // carries the scorer's real name and the live-clock minute.
         m.score = [2, 0];
         m.ball.owner = null;
         m.ball.x = PITCH.x + PITCH.w + 12;
         m.ball.y = PITCH.y + PITCH.h / 2 - 10;
         m.ball.z = 0;
         m.excitement = 1;
-        m.showBanner('GOAL!', `Brazil 2 – 0 Argentina · Silva ${matchMinute(m.clock, m.half)}′`, 60);
-        m.pushCommentary('GOAL! Silva buries it into the top corner!');
+        const scorer = m.players.find((p) => p.team === 0 && p.num === 9);
+        m.ball.shotBy = scorer;
+        m.goalInfo = { scorer, team: 0, minute: matchMinute(m.clock, m.half) };
+        m.showBanner('GOAL!', m.goalBannerText(scorer, 0), 60);
+        m.phase = 'celebrate';
+        m.celebrateT = 0.6;
+        m.spawnConfetti(0, { seeded: true });
+        m.pushCommentary('GOAL! Lima buries it into the top corner!');
       }
       return;
     }
@@ -237,6 +246,9 @@ export class Game {
         this.screen = 'fulltime';
         this.sfx.cheer();
       }
+    } else if (this.screen === 'fulltime' && this.match) {
+      // The MOTM ceremony confetti keeps falling on the full-time screen.
+      this.match.updateConfetti(dt);
     }
   }
 
@@ -419,10 +431,26 @@ export class Game {
     const m = this.match;
     drawStands(ctx, m.excitement);
     drawPitch(ctx);
+    // Goal zoom punch: a slight push-in during the celebration, players and
+    // ball only — the pitch (and its ad boards) stays fixed, so the zoom
+    // can never push the boards up into the HUD strip (the v2 defect class).
+    const celebrating = m.phase === 'celebrate';
+    const zoom = celebrating ? 1 + 0.045 * Math.sin(Math.min(1, m.celebrateT / 2.6) * Math.PI) : 1;
+    ctx.save();
+    if (zoom !== 1) {
+      ctx.translate(640, 380); ctx.scale(zoom, zoom); ctx.translate(-640, -380);
+    }
     for (const p of m.players) {
-      drawPlayer(ctx, p, this.teamsOf(p), { controlled: p === m.controlled, hasBall: m.ball.owner === p });
+      // The scoring team bounces while celebrating (outfield players only).
+      let jump = 0;
+      if (celebrating && m.goalInfo && p.team === m.goalInfo.team && p.role !== 'GK') {
+        jump = Math.abs(Math.sin(performance.now() / 130 + p.id * 0.9)) * 7;
+      }
+      drawPlayer(ctx, p, this.teamsOf(p), { controlled: p === m.controlled, hasBall: m.ball.owner === p, jump });
     }
     drawBall(ctx, m.ball, m.ballTrail);
+    if (m.confetti.length) drawConfetti(ctx, m.confetti);
+    ctx.restore();
     drawScorebug(ctx, m);
     drawPossession(ctx, m);
     drawMomentum(ctx, m);
@@ -431,7 +459,9 @@ export class Game {
     drawTicker(ctx, m);
     drawShotQuality(ctx, m);
     drawPowerBar(ctx, m);
-    if (m.banner) drawGoalBanner(ctx, m.banner.text, m.banner.sub);
+    if (m.phase === 'replay') drawReplayChip(ctx);
+    if (m.phase === 'halftime' && m.subs.length) this.drawSubPanel(ctx, m);
+    if (m.banner) drawGoalBanner(ctx, m.banner.text, m.banner.sub, celebrating ? 1 + 0.04 * Math.sin(m.celebrateT * 6) : 1);
     if (this.paused) {
       ctx.fillStyle = 'rgba(8,12,18,0.72)';
       ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
@@ -447,6 +477,23 @@ export class Game {
 
   teamsOf(p) {
     return this.match.teams[p.team];
+  }
+
+  // Half-time substitution panel, under the HALF-TIME banner (y 392+, clear
+  // of the banner at 250–370 and the ticker at 700).
+  drawSubPanel(ctx, m) {
+    const lines = m.subs.map((s) => `SUB ${m.teams[s.team].short}: ${s.out.name} No.${s.out.num} (${s.out.stamina}%) OFF  →  ${s.in.name} No.${s.in.num} ON`);
+    const h = 24 + lines.length * 22;
+    ctx.fillStyle = 'rgba(10,14,20,0.88)';
+    ctx.beginPath(); ctx.roundRect(340, 392, 600, h, 8); ctx.fill();
+    ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#f5c518';
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('HALF-TIME SUBSTITUTIONS', 640, 408);
+    ctx.fillStyle = '#f4ecdf';
+    ctx.font = '15px system-ui, sans-serif';
+    lines.forEach((l, i) => ctx.fillText(l, 640, 432 + i * 22));
   }
 
   drawFulltime(ctx) {
@@ -495,18 +542,33 @@ export class Game {
       ctx.fillStyle = '#9fb0c3';
       ctx.textAlign = 'center'; ctx.fillText(r[0], 640, y);
     });
-    // Man of the match.
+    // Man of the match — a gold ceremony card: kit disc with the number,
+    // the name and line, and a trophy. Gold confetti falls over the screen.
     if (m.motm) {
       const p = m.motm;
-      ctx.fillStyle = '#f5c518';
-      ctx.font = 'bold 16px system-ui, sans-serif';
-      ctx.fillText('★ MAN OF THE MATCH', 640, 500);
-      ctx.fillStyle = '#f4ecdf';
+      const team = m.teams[p.team];
+      ctx.fillStyle = 'rgba(245,197,24,0.10)';
+      ctx.strokeStyle = '#f5c518'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(400, 478, 480, 116, 10); ctx.fill(); ctx.stroke();
+      // Kit disc with the shirt number.
+      ctx.fillStyle = team.kit;
+      ctx.beginPath(); ctx.arc(462, 536, 32, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = team.trim; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = team.num;
       ctx.font = 'bold 26px system-ui, sans-serif';
-      ctx.fillText(`${p.num} ${p.name} — ${m.teams[p.team].name}`, 640, 532);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(p.num), 462, 537);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#f5c518';
+      ctx.font = 'bold 14px system-ui, sans-serif';
+      ctx.fillText('★ MAN OF THE MATCH', 512, 504);
+      ctx.fillStyle = '#f4ecdf';
+      ctx.font = 'bold 24px system-ui, sans-serif';
+      ctx.fillText(`${p.name} — ${team.name}`, 512, 534);
       ctx.fillStyle = '#9fb0c3';
-      ctx.font = '16px system-ui, sans-serif';
-      ctx.fillText(`${p.goals} goals · ${p.assists} assists · ${p.saves} saves`, 640, 562);
+      ctx.font = '15px system-ui, sans-serif';
+      ctx.fillText(`${p.goals} goals · ${p.assists} assists · ${p.shots} shots · ${p.saves} saves`, 512, 562);
+      drawTrophy(ctx, 838, 536, 1.2);
     }
     // Buttons.
     ctx.fillStyle = '#f5c518';
@@ -518,5 +580,7 @@ export class Game {
     ctx.beginPath(); ctx.roundRect(660, 620, 180, 48, 8); ctx.fill();
     ctx.fillStyle = '#f4ecdf';
     ctx.fillText('CHANGE TEAMS', 750, 645);
+    // Gold ceremony confetti falls over the full-time screen.
+    if (m.confetti.length) drawConfetti(ctx, m.confetti);
   }
 }

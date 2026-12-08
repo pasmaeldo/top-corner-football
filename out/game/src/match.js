@@ -1,6 +1,6 @@
 // Match engine: clock, goals, restarts, stats, momentum, commentary, control.
 // One match = 2 x 90-second halves, then full-time and a stats screen.
-import { PITCH, GOAL_HALF, HALF_SECONDS, clamp, dist, angleTo, matchMinute } from './core.js';
+import { PITCH, GOAL_HALF, HALF_SECONDS, CANVAS_H, clamp, dist, angleTo, matchMinute, mulberry32 } from './core.js';
 import { makeSquad } from './teams.js';
 import { applyTactics, PRESSING } from './tactics.js';
 import { stepBall, collidePosts, tryTrap, stickBallToOwner, passBall, shootBall, movePlayerToward, clampToPitch, goalMouth } from './physics.js';
@@ -38,6 +38,17 @@ export class Match {
     this.ballTrail = [];
     this.banner = null; // { text, sub, until }
     this.motm = null;
+    this.motmCeremony = false;
+    // Celebration + replay (v3): a ring buffer of recent play, a goal's
+    // celebration state, and the confetti that falls over both.
+    this.bench = [this.makeBench(0), this.makeBench(1)];
+    this.subs = []; // {team, out:{num,name,stamina}, in:{num,name}} at half-time
+    this.confetti = [];
+    this.replayFrames = []; // {ball:{x,y,z}, players:[{x,y,face}]}, ~15 Hz, last 4 s
+    this.replayTick = 0;
+    this.replay = null; // {frames, index, scorer, team, minute}
+    this.celebrateT = 0;
+    this.goalInfo = null;
     this.freeze = 0; // restart freeze: nobody moves while > 0
     this.tacticsName = this.formation;
     this.resetKickoff(0);
@@ -61,6 +72,96 @@ export class Match {
   pushCommentary(text) {
     this.commentary.push(text);
     if (this.commentary.length > 6) this.commentary.shift();
+  }
+
+  // Three fresh legs per side, waiting on the bench (shirt numbers 12–14).
+  makeBench(teamIdx) {
+    const team = this.teams[teamIdx];
+    return [12, 13, 14].map((num, i) => ({ num, name: team.surnames[(i + 3) % team.surnames.length], stamina: 100 }));
+  }
+
+  // Confetti: live goals rain it from above the frame; staged shots freeze it
+  // mid-burst across the pitch (seeded, so the frame is deterministic).
+  spawnConfetti(team, opts = {}) {
+    const gold = !!opts.gold;
+    const colors = gold
+      ? ['#f5c518', '#fff3b0', '#f4ecdf']
+      : [this.teams[team].kit, '#f5c518', '#f4ecdf', this.teams[team].trim];
+    const rng = opts.seeded ? mulberry32(11) : Math.random;
+    for (let i = 0; i < 90; i++) {
+      this.confetti.push({
+        x: PITCH.x + rng() * PITCH.w,
+        y: opts.seeded ? 70 + rng() * 420 : -20 - rng() * 120,
+        vx: (rng() - 0.5) * 40,
+        vy: 60 + rng() * 90,
+        w: 4 + rng() * 4,
+        h: 3 + rng() * 3,
+        color: colors[Math.floor(rng() * colors.length)],
+        rot: rng() * Math.PI,
+        spin: (rng() - 0.5) * 6,
+        phase: rng() * Math.PI * 2,
+      });
+    }
+  }
+
+  updateConfetti(dt) {
+    for (const c of this.confetti) {
+      c.y += c.vy * dt;
+      c.x += c.vx * dt + Math.sin(c.phase + performance.now() / 300) * 12 * dt;
+      c.rot += c.spin * dt;
+    }
+    this.confetti = this.confetti.filter((c) => c.y < CANVAS_H + 20);
+  }
+
+  // One replay frame every 4th tick (~15 Hz): the ball plus every player's
+  // position and facing. The buffer holds the last ~4 seconds of play.
+  recordReplayFrame() {
+    this.replayTick++;
+    if (this.replayTick % 4 !== 0) return;
+    this.replayFrames.push({
+      ball: { x: this.ball.x, y: this.ball.y, z: this.ball.z },
+      players: this.players.map((p) => ({ x: p.x, y: p.y, face: p.face })),
+    });
+    if (this.replayFrames.length > 60) this.replayFrames.shift();
+  }
+
+  // The goal banner line, from the live clock — never a hardcoded minute.
+  goalBannerText(scorer, scoringTeam) {
+    const minute = matchMinute(this.clock, this.half);
+    return scorer
+      ? `${this.teams[scoringTeam].name} ${this.score[0]} – ${this.score[1]} · ${scorer.name} ${minute}′`
+      : `${this.teams[scoringTeam].name} ${this.score[0]} – ${this.score[1]}`;
+  }
+
+  // Half-time substitutions: each side swaps its most tired outfield player
+  // for a fresh sub (stamina 100), and everyone else gets a breather (+12).
+  doSubstitutions() {
+    this.subs = [];
+    for (let t = 0; t < 2; t++) {
+      const outfield = this.players.filter((p) => p.team === t && p.role !== 'GK');
+      let tired = outfield[0];
+      for (const p of outfield) if (p.stamina < tired.stamina) tired = p;
+      const sub = this.bench[t].shift();
+      if (!sub || !tired) continue;
+      const idx = this.players.indexOf(tired);
+      const wasControlled = this.controlled === tired;
+      const fresh = {
+        ...tired,
+        num: sub.num,
+        name: sub.name,
+        stamina: 100,
+        goals: 0, assists: 0, saves: 0, passes: 0, passesDone: 0, shots: 0,
+        pressTimer: 0, decideTimer: 0,
+      };
+      this.players[idx] = fresh;
+      if (wasControlled) this.controlled = fresh;
+      this.bench[t].push({ num: tired.num, name: tired.name, stamina: Math.round(tired.stamina) });
+      this.subs.push({ team: t, out: { num: tired.num, name: tired.name, stamina: Math.round(tired.stamina) }, in: { num: sub.num, name: sub.name } });
+    }
+    for (const p of this.players) p.stamina = clamp(p.stamina + 12, 0, 100);
+    for (const s of this.subs) {
+      this.pushCommentary(`SUB: ${s.out.name} (No. ${s.out.num}, ${s.out.stamina}%) off — ${s.in.name} (No. ${s.in.num}) on for ${this.teams[s.team].name}.`);
+    }
   }
 
   showBanner(text, sub, seconds = 1.6) {
@@ -139,12 +240,23 @@ export class Match {
     this.excitement = 1;
     const name = scorer ? `${scorer.name} scores!` : 'GOAL!';
     this.pushCommentary(`GOAL! ${this.teams[scoringTeam].name} — ${name}`);
-    const minute = matchMinute(this.clock, this.half);
-    const sub = scorer ? `${this.teams[scoringTeam].name} ${this.score[0]} – ${this.score[1]} · ${scorer.name} ${minute}′` : `${this.teams[scoringTeam].name} ${this.score[0]} – ${this.score[1]}`;
-    this.showBanner('GOAL!', sub, 1.8);
+    this.goalInfo = { scorer, team: scoringTeam, minute: matchMinute(this.clock, this.half) };
+    this.showBanner('GOAL!', this.goalBannerText(scorer, scoringTeam), 2.6);
     if (this.sfx) { this.sfx.cheer(); this.sfx.whistle(false); }
-    this.phase = 'goal';
-    this.phaseTimer = 1.8;
+    // Celebration, then a slow-mo replay of the last ~2 seconds of the move,
+    // then the restart. The replay gets one last frame with the ball in the
+    // net so the sequence ends on the finish, not on the run-up.
+    const mouthCy = PITCH.y + PITCH.h / 2;
+    const frames = this.replayFrames.slice(-30);
+    frames.push({
+      ball: { x: scoringTeam === 0 ? PITCH.x + PITCH.w + 12 : PITCH.x - 12, y: mouthCy - 10, z: 0 },
+      players: this.players.map((p) => ({ x: p.x, y: p.y, face: p.face })),
+    });
+    this.replay = { frames, index: 0, scorer, team: scoringTeam, minute: this.goalInfo.minute };
+    this.spawnConfetti(scoringTeam);
+    this.phase = 'celebrate';
+    this.phaseTimer = 2.6;
+    this.celebrateT = 0;
     this.kickoffTeam = 1 - scoringTeam; // the conceding team kicks off
     this.ball.vx = 0; this.ball.vy = 0;
   }
@@ -223,15 +335,52 @@ export class Match {
   update(dt, input) {
     if (this.phase === 'fulltime') return;
     if (this.banner && performance.now() > this.banner.until) this.banner = null;
+    // Confetti falls in every phase (celebration, replay, play, half-time):
+    // it must never hang frozen over the pitch.
+    if (this.confetti.length) this.updateConfetti(dt);
     this.excitement = Math.max(0, this.excitement - dt * 0.35);
     this.momentum = clamp(this.momentum, -100, 100);
 
-    if (this.phase === 'goal') {
+    if (this.phase === 'celebrate') {
+      // The crowd stays up for the whole celebration; the players bounce
+      // (rendered from celebrateT).
+      this.excitement = 1;
+      this.celebrateT += dt;
       this.phaseTimer -= dt;
       if (this.phaseTimer <= 0) {
+        if (this.replay && this.replay.frames.length > 8) {
+          this.phase = 'replay';
+          this.replay.index = 0;
+          this.ball.owner = null;
+          this.ballTrail = [];
+          this.pushCommentary(`Replay — ${this.goalInfo && this.goalInfo.scorer ? this.goalInfo.scorer.name : 'the goal'} again, in slow motion.`);
+        } else {
+          this.phase = 'play';
+          this.resetKickoff(this.kickoffTeam ?? 0);
+          this.pushCommentary('Back under way.');
+        }
+      }
+      return;
+    }
+    if (this.phase === 'replay') {
+      // Slow-mo: the 15 Hz recording plays back at ~12 fps (~0.8x on the
+      // move, reading as a broadcast replay). Positions are written straight
+      // into the live players; the restart restores them afterwards.
+      this.excitement = Math.max(this.excitement, 0.7);
+      const r = this.replay;
+      r.index += dt * 12;
+      if (!r || r.index >= r.frames.length - 1) {
         this.phase = 'play';
         this.resetKickoff(this.kickoffTeam ?? 0);
         this.pushCommentary('Back under way.');
+      } else {
+        const f = r.frames[Math.floor(r.index)];
+        this.ball.x = f.ball.x; this.ball.y = f.ball.y; this.ball.z = f.ball.z;
+        this.ball.vx = 0; this.ball.vy = 0;
+        for (let i = 0; i < this.players.length; i++) {
+          const fp = f.players[i];
+          this.players[i].x = fp.x; this.players[i].y = fp.y; this.players[i].face = fp.face;
+        }
       }
       return;
     }
@@ -254,6 +403,7 @@ export class Match {
       if (this.half === 1) {
         this.phase = 'halftime';
         this.phaseTimer = 3;
+        this.doSubstitutions();
         this.showBanner('HALF-TIME', `${this.teams[0].name} ${this.score[0]} – ${this.score[1]} ${this.teams[1].name}`, 3);
         if (this.sfx) this.sfx.whistle(true);
       } else {
@@ -266,6 +416,9 @@ export class Match {
 
     if (this.freeze > 0) this.freeze -= dt;
     const frozen = this.freeze > 0;
+
+    // Record this frame for a possible goal replay (play phase only).
+    this.recordReplayFrame();
 
     // Possession clock.
     if (this.ball.owner) this.possession[this.ball.owner.team] += dt;
@@ -426,10 +579,10 @@ export class Match {
       if (result) { this.handleBoundary(result); return; }
     }
 
-    // Ball trail for the render.
+    // Ball trail for the render (longer in v3, so a fast ball stays readable).
     if (Math.hypot(this.ball.vx, this.ball.vy) > 220) {
       this.ballTrail.push({ x: this.ball.x, y: this.ball.y });
-      if (this.ballTrail.length > 8) this.ballTrail.shift();
+      if (this.ballTrail.length > 12) this.ballTrail.shift();
     } else if (this.ballTrail.length > 0) {
       this.ballTrail.shift();
     }
@@ -445,6 +598,8 @@ export class Match {
       if (score > bestScore) { bestScore = score; best = p; }
     }
     this.motm = best;
+    this.motmCeremony = true;
+    this.spawnConfetti(0, { gold: true });
     this.pushCommentary(`Full-time! ${this.teams[0].name} ${this.score[0]} – ${this.score[1]} ${this.teams[1].name}.`);
   }
 }
