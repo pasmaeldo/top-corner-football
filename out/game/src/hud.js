@@ -12,51 +12,51 @@ function panel(ctx, x, y, w, h, alpha = 0.86) {
 
 export function drawScorebug(ctx, match) {
   const home = match.teams[0], away = match.teams[1];
-  const x = 16, y = 10, w = 340, h = 40;
+  const x = 16, y = 10, w = 340, h = 38;
   panel(ctx, x, y, w, h);
   ctx.fillStyle = '#f5c518';
   ctx.fillRect(x, y, 4, h);
-  // Home flag + code + score.
-  drawFlag(ctx, home.code, x + 12, y + 10, 26, 18);
+  // Row 1: flags + codes + score + clock.
+  drawFlag(ctx, home.code, x + 12, y + 6, 26, 16);
   ctx.fillStyle = '#f4ecdf';
-  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText(home.short, x + 44, y + 21);
-  ctx.font = 'bold 24px system-ui, sans-serif';
+  ctx.fillText(home.short, x + 44, y + 14);
+  ctx.font = 'bold 20px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(String(match.score[0]), x + 108, y + 21);
+  ctx.fillText(String(match.score[0]), x + 108, y + 14);
   ctx.fillStyle = '#7d8aa0';
-  ctx.font = 'bold 16px system-ui, sans-serif';
-  ctx.fillText('–', x + 132, y + 21);
+  ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.fillText('–', x + 132, y + 14);
   ctx.fillStyle = '#f4ecdf';
-  ctx.font = 'bold 24px system-ui, sans-serif';
-  ctx.fillText(String(match.score[1]), x + 156, y + 21);
-  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.fillText(String(match.score[1]), x + 156, y + 14);
+  ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(away.short, x + 208, y + 21);
-  drawFlag(ctx, away.code, x + 216, y + 10, 26, 18);
-  // Clock + half.
+  ctx.fillText(away.short, x + 208, y + 14);
+  drawFlag(ctx, away.code, x + 216, y + 6, 26, 16);
+  // Clock.
   ctx.fillStyle = '#f5c518';
-  ctx.font = 'bold 17px system-ui, sans-serif';
+  ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(clockText(match.clock), x + 254, y + 21);
-  ctx.fillStyle = '#9fb0c3';
-  ctx.font = 'bold 11px system-ui, sans-serif';
-  ctx.fillText(match.half === 1 ? '1ST HALF' : '2ND HALF', x + 254, y + 36);
-  // Difficulty + tactic chips under the bug, on their own panel so the text
-  // never fights with the ad boards behind it.
-  panel(ctx, x, y + 44, w, 18, 0.86);
+  ctx.fillText(clockText(match.clock), x + 254, y + 14);
+  // Divider, then row 2: tactics on the left, half on the right.
+  ctx.fillStyle = 'rgba(244,236,223,0.25)';
+  ctx.fillRect(x + 8, y + 24, w - 16, 1);
   ctx.font = 'bold 10px system-ui, sans-serif';
   ctx.fillStyle = '#e8ecf2';
   ctx.textAlign = 'left';
-  ctx.fillText(`${match.difficulty}  ·  ${match.tacticsName}  ·  ${match.mentality}  ·  Press ${match.pressingName}  ·  No. ${match.takerNum}`, x + 8, y + 54);
+  ctx.fillText(`${match.difficulty}  ·  ${match.tacticsName}  ·  ${match.mentality}  ·  Press ${match.pressingName}  ·  No. ${match.takerNum}`, x + 8, y + 32);
+  ctx.fillStyle = '#9fb0c3';
+  ctx.textAlign = 'right';
+  ctx.fillText(match.half === 1 ? '1ST HALF' : '2ND HALF', x + w - 8, y + 32);
 }
 
 export function drawPossession(ctx, match) {
   const x = 380, y = 14, w = 170, h = 12;
   const total = match.possession[0] + match.possession[1];
   const homePct = total > 0 ? match.possession[0] / total : 0.5;
-  panel(ctx, x - 8, y - 6, w + 66, 32, 0.7);
+  panel(ctx, x - 8, y - 6, 194, 32, 0.7);
   ctx.fillStyle = '#3a4556';
   ctx.fillRect(x, y, w, h);
   ctx.fillStyle = match.teams[0].kit;

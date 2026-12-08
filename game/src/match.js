@@ -1,6 +1,6 @@
 // Match engine: clock, goals, restarts, stats, momentum, commentary, control.
 // One match = 2 x 90-second halves, then full-time and a stats screen.
-import { PITCH, GOAL_HALF, HALF_SECONDS, clamp, dist, angleTo } from './core.js';
+import { PITCH, GOAL_HALF, HALF_SECONDS, clamp, dist, angleTo, matchMinute } from './core.js';
 import { makeSquad } from './teams.js';
 import { applyTactics, PRESSING } from './tactics.js';
 import { stepBall, collidePosts, tryTrap, stickBallToOwner, passBall, shootBall, movePlayerToward, clampToPitch, goalMouth } from './physics.js';
@@ -139,7 +139,9 @@ export class Match {
     this.excitement = 1;
     const name = scorer ? `${scorer.name} scores!` : 'GOAL!';
     this.pushCommentary(`GOAL! ${this.teams[scoringTeam].name} — ${name}`);
-    this.showBanner('GOAL!', `${this.teams[scoringTeam].name} ${this.score[0]} – ${this.score[1]}`, 1.8);
+    const minute = matchMinute(this.clock, this.half);
+    const sub = scorer ? `${this.teams[scoringTeam].name} ${this.score[0]} – ${this.score[1]} · ${scorer.name} ${minute}′` : `${this.teams[scoringTeam].name} ${this.score[0]} – ${this.score[1]}`;
+    this.showBanner('GOAL!', sub, 1.8);
     if (this.sfx) { this.sfx.cheer(); this.sfx.whistle(false); }
     this.phase = 'goal';
     this.phaseTimer = 1.8;

@@ -34,6 +34,9 @@ export function clockText(elapsedSeconds) {
   return String(mm).padStart(2, '0') + ':' + String(ss).padStart(2, '0');
 }
 
+// Match minute for goal banners: same 90-real-seconds = 45-minute mapping.
+export function matchMinute(clockSeconds, half) { return (half - 1) * 45 + Math.floor(clamp(clockSeconds * 0.5, 0, 45)); }
+
 export function fmtPct(numerator, denominator) {
   if (denominator <= 0) return '50';
   return String(Math.round((numerator / denominator) * 100));

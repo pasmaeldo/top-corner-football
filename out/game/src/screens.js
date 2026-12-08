@@ -1,7 +1,7 @@
 // Screens: title, team select (flags + ratings), tactics (formation, mentality,
 // pressing, set-piece taker, difficulty), the match itself, and full-time stats.
 // Shot staging (?shot=select|tactics|match|goal) builds each frame deterministically.
-import { CANVAS_W, CANVAS_H, PITCH, clamp, mulberry32 } from './core.js';
+import { CANVAS_W, CANVAS_H, PITCH, clamp, mulberry32, matchMinute } from './core.js';
 import { TEAMS, teamByCode, drawFlag, makeSquad } from './teams.js';
 import { FORMATIONS, MENTALITIES, PRESSING, DIFFICULTIES, formationSpots } from './tactics.js';
 import { Match } from './match.js';
@@ -109,7 +109,7 @@ export class Game {
         m.ball.y = PITCH.y + PITCH.h / 2 - 10;
         m.ball.z = 0;
         m.excitement = 1;
-        m.showBanner('GOAL!', 'Brazil 2 – 0 Argentina · Silva 67′', 60);
+        m.showBanner('GOAL!', `Brazil 2 – 0 Argentina · Silva ${matchMinute(m.clock, m.half)}′`, 60);
         m.pushCommentary('GOAL! Silva buries it into the top corner!');
       }
       return;
@@ -332,8 +332,8 @@ export class Game {
         ctx.fillStyle = '#f4ecdf';
         ctx.fillText(String(b[1]), x + 180, by);
       });
-      if (isHome) { ctx.fillStyle = '#f5c518'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillText('★ YOUR TEAM', x + 16, y + 138); }
-      if (isAway) { ctx.fillStyle = '#e8ecf2'; ctx.font = 'bold 12px system-ui, sans-serif'; ctx.fillText('OPPONENT', x + 16, y + 138); }
+      if (isHome) { ctx.fillStyle = '#f5c518'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.fillText('★ YOUR TEAM', x + 126, y + 72); }
+      if (isAway) { ctx.fillStyle = '#e8ecf2'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.fillText('OPPONENT', x + 126, y + 72); }
     }
     ctx.fillStyle = '#7d8aa0';
     ctx.font = '14px system-ui, sans-serif';
